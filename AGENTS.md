@@ -166,5 +166,5 @@ Every message accepts `lvl` (indentation), `color`, and, where listed in the sig
 - `logger.table` sizes columns to the widest entry. `column_width` in `info`, `say` and the other message
   methods gives minimum widths instead, with `align` per column and `separator` between them.
 - File output strips ANSI codes, creates the directory private and rotates when `max_bytes` is set.
-- In a Jupyter kernel each record is one HTML block by default. `html=False` writes plain stream text that
-  collapses and scrolls.
+- In a Jupyter kernel the logger writes plain stream text by default, which collapses and scrolls. `html=True`
+  shows each record as one monospace HTML block, so padded columns line up.

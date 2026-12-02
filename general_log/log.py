@@ -711,7 +711,7 @@ class Logger:
             self._log_message(logging.INFO, f"Log file created: {self.logfile}")
             self._log_message(logging.INFO, f"Log level set to: {self.LEVELS.get(self.lvl, 'info')}")
         self.working = True
-        
+
     # ------------------------------------------------------------- formatting
 
     @staticmethod
@@ -726,14 +726,14 @@ class Logger:
         values = list(msg)                      if isinstance(msg, Sequence) and not isinstance(msg, (str, bytes, bytearray)) else [msg]
         widths = [column_width] * len(values)   if isinstance(column_width, int) else list(column_width)
         aligns = [align]        * len(values)   if isinstance(align, str) else list(align)
-        
+
         if len(widths) != len(values) or len(aligns) != len(values):
             raise ValueError("column_width and align must have one entry per column")
         if any(not isinstance(width, int) or isinstance(width, bool) or width < 0 for width in widths):
             raise ValueError("column widths must be non-negative integers")
         if any(alignment not in ("left", "right", "center") for alignment in aligns):
             raise ValueError("align must be 'left', 'right', or 'center' for each column")
-        
+
         columns = []
         for value, width, alignment in zip(values, widths, aligns):
             token   = str(value)
@@ -780,7 +780,7 @@ class Logger:
 
         The table is logged with :meth:`block`: one INFO message, the timestamp and level once on the line before the rows.
         Columns are separated by one space (see ``column_width`` of :meth:`info`).
-        
+
         Example:
             logger.table(
                 rows=[["Alice", 30], ["Bob", 25]],
@@ -797,14 +797,14 @@ class Logger:
         if not lines:
             return
         column_count = len(lines[0])
-        
+
         if widths is None:
             widths = [max(len(_ansi_escape.sub("", line[c])) for line in lines) for c in range(column_count)]
         elif isinstance(widths, int) and not isinstance(widths, bool):
             widths = [widths] * column_count
         else:
             widths = list(widths)
-            
+
         if len(widths) != column_count:
             raise ValueError("widths must have one entry per table column")
         if any(not isinstance(width, int) or isinstance(width, bool) or width < 0 for width in widths):
@@ -1212,12 +1212,12 @@ def get_global_logger(**kwargs: Any) -> Logger:
             return _apply_html(_G_LOGGER, kwargs)
 
         logger = Logger(
-            name=kwargs.get("name", "Global"),
-            lvl=kwargs.get("lvl"),
-            append_ts=kwargs.get("append_ts", True),
-            use_ts_in_cmd=kwargs.get("use_ts_in_cmd", True),
-            logfile=kwargs.get("logfile"),
-            html=kwargs.get("html", True),
+            name            = kwargs.get("name", "Global"),
+            lvl             = kwargs.get("lvl"),
+            append_ts       = kwargs.get("append_ts", True),
+            use_ts_in_cmd   = kwargs.get("use_ts_in_cmd", True),
+            logfile         = kwargs.get("logfile"),
+            html            = kwargs.get("html", False),
         )
 
         # Banner once per program; the sentinel survives fork() so workers
@@ -1243,12 +1243,12 @@ def get_logger(**kwargs: Any) -> Logger:
         Logger: A new Logger instance.
     """
     return Logger(
-        name=kwargs.get("name", "Global"),
-        lvl=kwargs.get("lvl"),
-        append_ts=kwargs.get("append_ts", True),
-        use_ts_in_cmd=kwargs.get("use_ts_in_cmd", True),
-        logfile=kwargs.get("logfile"),
-        html=kwargs.get("html", True),
+        name            = kwargs.get("name", "Global"),
+        lvl             = kwargs.get("lvl"),
+        append_ts       = kwargs.get("append_ts", True),
+        use_ts_in_cmd   = kwargs.get("use_ts_in_cmd", True),
+        logfile         = kwargs.get("logfile"),
+        html            = kwargs.get("html", False),
     )
 
 

@@ -321,11 +321,11 @@ def test_html_false_uses_a_plain_stream_handler_in_a_notebook(monkeypatch):
     monkeypatch.setattr(_log, "_is_interactive_notebook", lambda: True)
     monkeypatch.setattr(_log.Logger, "_shared_console_handler", None)
     kinds = lambda logger: [type(h) for h in logger.logger.handlers]
-    logger = _log.Logger(name="htmlswitch", lvl=logging.INFO, use_ts_in_cmd=False)
+    logger = _log.Logger(name="htmlswitch", lvl=logging.INFO, use_ts_in_cmd=False, html=True)
     assert kinds(logger) == [_log._NotebookHtmlHandler]
     logger.set_html(False)
     assert kinds(logger) == [_log._ProgressConsoleHandler]
     logger.set_html(True)
     assert kinds(logger) == [_log._NotebookHtmlHandler]
-    plain = _log.Logger(name="htmlplain", lvl=logging.INFO, use_ts_in_cmd=False, html=False)
+    plain = _log.Logger(name="htmlplain", lvl=logging.INFO, use_ts_in_cmd=False)
     assert kinds(plain) == [_log._ProgressConsoleHandler]
