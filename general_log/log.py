@@ -1252,6 +1252,15 @@ def get_logger(**kwargs: Any) -> Logger:
     )
 
 
+def stamped(text: str) -> None:
+    """
+    Print ``text`` after a time stamp in ``DATE_FMT``, for a console line that is no log record (a preview, an exit status).
+
+    The line goes to standard output and is flushed at once, so it keeps its place among the lines of a job log.
+    """
+    print(f"{datetime.now().strftime(DATE_FMT)} {text}", flush=True)
+
+
 from .runtime import SlurmMonitor, memory_usage_gb, peak_memory_gb  # noqa: E402,F401
 
 

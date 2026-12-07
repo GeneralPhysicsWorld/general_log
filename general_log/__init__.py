@@ -6,6 +6,8 @@ paths work:
     from general_log import Logger          # canonical
     from general_log.log import Logger      # direct module path
 
+Run folders (metadata, arrays, figure data, the job record) are in :mod:`general_log.run`.
+
 Example
 -------
     >>> from general_log import get_global_logger
@@ -43,6 +45,7 @@ from .log import (
     printDictionary,
     printJust,
     printV,
+    stamped,
 )
 
 __all__ = [
@@ -52,6 +55,7 @@ __all__ = [
     "SlurmMonitor",
     "memory_usage_gb",
     "peak_memory_gb",
+    "stamped",
     "colorize",
     "coerce_level",
     "print_tab",

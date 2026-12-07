@@ -161,6 +161,27 @@ Every message accepts `lvl` (indentation), `color`, and, where listed in the sig
 | `Colors(name)` | Callable ANSI color wrapper. |
 | `StripAnsiFormatter` | Logging formatter that removes ANSI codes. |
 
+### Run folders (`general_log.run`)
+
+One folder per run: `<name>.json` (metadata categories `run`, `parameters`, `results`, `format`) beside `<name>.h5` (arrays). NumPy and h5py are imported only by the functions that write or read arrays.
+
+| Function or attribute | Use |
+| --- | --- |
+| `existing_run(folder, result, if_exists, keep=False)` | Rule `stop`, `overwrite` or `new` (`IF_EXISTS`) for a finished run in the folder; returns the folder, the kept run, the action and `stop`. |
+| `finished(folder, result)` | Whether the result file says `run.status = "done"`. |
+| `Run(folder, meta)`, `run.closed(status)` | A started run and its category `run` with the end time. |
+| `write_config(path, config, git=)` | `config.json`, merged into an existing file. |
+| `save_result(path, name, arrays, **categories)` | `<name>.h5` and `<name>.json`, safe against interrupts. |
+| `save_history(path, history, run=, results=)` | `history.json` and `history.h5`, one column per scalar. |
+| `read_arrays(path, keys=None)` | The datasets of an HDF5 file by their full key. |
+| `write_figure(run, name, arrays, git=, **attrs)`, `read_figure(root, name)`, `write_groups(path, groups)` | Figure data `figdata/<name>/<name>.h5`, and the data file of a drawn figure. |
+| `write_json(path, payload)`, `json_dumps(payload)`, `write_atomically(path, data)` | Stable JSON and atomic writes. |
+| `write_job(folder, git=)` | `job.txt`: the job, script, host, date, code revision and Slurm log. |
+| `git_revision(path)`, `now_iso()`, `folder_size_gib(folder)` | Code revision, ISO time stamp, folder size in GiB. |
+| `exit_with(main)` | Run `main()`, print the exit status as the last stamped line, exit with it. |
+
+`stamped(text)` (package level) prints a line after the time stamp of the log, for a preview or an exit status.
+
 ### Formatted output
 
 - `logger.table` sizes columns to the widest entry. `column_width` in `info`, `say` and the other message

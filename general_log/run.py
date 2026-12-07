@@ -1,0 +1,449 @@
+r"""
+Run folders: one folder per run, JSON metadata beside HDF5 arrays, written so that an interrupt never leaves a half-written file.
+
+A run folder holds ``<name>.json`` (metadata in categories such as ``run``, ``parameters``, ``results``, and ``format``) beside
+``<name>.h5`` (the arrays), ``history.{json,h5}`` (one row per step), ``config.json`` (the arguments), ``job.txt`` (the job that wrote
+it), and figure data ``figdata/<figure>/<figure>.h5`` (exactly what one figure draws). A run is finished when its result file says
+``run.status = "done"``. NumPy and h5py are imported when a function needs them, so the logging part of the package keeps no
+dependency.
+
+-----------------------------------------------
+Author            : Maks Kliczkowski
+File              : run.py
+-----------------------------------------------
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import enum
+import json
+import os
+import platform
+import subprocess
+import sys
+from collections.abc    import Callable
+from pathlib            import Path
+from typing             import Any, NamedTuple
+
+from .runtime           import _BYTES_PER_GIB
+
+# -------------------------------------------
+
+FORMAT                  = "run/1"
+IF_EXISTS               = ("stop", "overwrite", "new")
+
+# -------------------------------------------
+# Time, code and job
+# -------------------------------------------
+
+
+def now_iso() -> str:
+    """The local time with its UTC offset, to the second, in ISO 8601 (``2026-12-07T14:03:22+01:00``)."""
+    from datetime import datetime
+
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def git_revision(path: str | os.PathLike) -> str:
+    """
+    ``branch@commit`` of the git repository that holds ``path``, plus `` +dirty`` when tracked files differ from ``HEAD``.
+
+    Parameters
+    ----------
+    path : str or os.PathLike
+        A folder inside the repository.
+
+    Returns
+    -------
+    str
+        The revision, empty when ``path`` is outside a repository or git is missing.
+    """
+    def run(*words: str) -> subprocess.CompletedProcess:
+        return subprocess.run(["git", "-C", str(path), *words], capture_output=True, text=True)
+
+    try:
+        if run("rev-parse", "--git-dir").returncode:
+            return ""
+    except FileNotFoundError:
+        return ""
+    dirty = " +dirty" if run("diff", "--quiet", "HEAD", "--").returncode else ""
+    return f"{run('rev-parse', '--abbrev-ref', 'HEAD').stdout.strip()}@{run('rev-parse', '--short', 'HEAD').stdout.strip()}{dirty}"
+
+
+def folder_size_gib(folder: str | os.PathLike) -> float:
+    r"""
+    Total size in GiB of the files under ``folder``, its subfolders included.
+
+    Parameters
+    ----------
+    folder : str or os.PathLike
+        The folder. Links are counted by the size of their target.
+
+    Returns
+    -------
+    float
+        $\sum\,\mathrm{size}/2^{30}$ over the files.
+    """
+    return sum(item.stat().st_size for item in Path(folder).rglob("*") if item.is_file()) / _BYTES_PER_GIB
+
+
+def write_job(folder: str | os.PathLike, *, git: str = "") -> str:
+    """
+    Write ``job.txt`` into ``folder``: the job, the script, its arguments, the host, the date, the code revision and the scheduler log.
+
+    Inside a Slurm job, ``scontrol show job`` gives the submitted script and its log, because ``sys.argv[0]`` may be a copy of the script.
+    The file names the job that wrote the folder, so its data can be traced back to the log.
+
+    Parameters
+    ----------
+    folder : str or os.PathLike
+        An existing folder.
+    git : str
+        The code revision to record (``git_revision``); the caller knows which repository ran.
+
+    Returns
+    -------
+    str
+        The path of the scheduler log, empty outside a Slurm job.
+    """
+    import shutil
+    import socket
+
+    script  = Path(sys.argv[0]).resolve()
+    log     = ""
+    job     = os.environ.get("SLURM_JOB_ID")
+    if job and shutil.which("scontrol"):
+        # scontrol prints "Key=value" words.
+        shown   = subprocess.run(["scontrol", "show", "job", job, "-o"], capture_output=True, text=True).stdout.split()
+        fields  = dict(item.split("=", 1) for item in shown if "=" in item)
+        script  = Path(fields.get("Command", script)).resolve()
+        log     = fields.get("StdOut", "")
+    entries = {
+        "job"       : job or "local",
+        "name"      : os.environ.get("SLURM_JOB_NAME", Path(sys.argv[0]).name),
+        "task"      : os.environ.get("SLURM_ARRAY_TASK_ID", ""),
+        "log"       : log,
+        "script"    : script,
+        "arguments" : " ".join(sys.argv[1:]),
+        "folder"    : os.getcwd(),
+        "host"      : socket.gethostname(),
+        "date"      : now_iso(),
+        "git"       : git,
+        "modules"   : os.environ.get("LOADEDMODULES", "").replace(":", " "),
+    }
+    (Path(folder) / "job.txt").write_text("".join(f"{key}={value}\n" for key, value in entries.items()))
+    return log
+
+
+def exit_with(main: Callable[[], int]) -> None:
+    """
+    Run ``main()`` as the entry point of a program, print its exit status as the last stamped line, and exit with it.
+
+    A ``SystemExit`` with a message has no number; the interpreter then exits with 1, and that is the status printed.
+
+    Parameters
+    ----------
+    main : callable
+        Returns the exit status.
+    """
+    from .log import stamped
+
+    status = 1
+    try:
+        status = main()
+    except SystemExit as stop:
+        status = stop.code if isinstance(stop.code, int) else 1
+        raise
+    finally:
+        stamped(f"exit: {status}")
+    sys.exit(status)
+
+
+# -------------------------------------------
+# Files
+# -------------------------------------------
+
+
+def write_atomically(path: Path, data: bytes) -> None:
+    """
+    Write ``data`` to ``path`` through a temporary file beside it, so that a kill during the write keeps the old file.
+
+    The folder must exist. A failed write removes the temporary file and raises.
+    """
+    temporary = path.with_name(f"{path.name}.tmp.{os.getpid()}")
+    try:
+        temporary.write_bytes(data)
+        os.replace(temporary, path)
+    except Exception:
+        temporary.unlink(missing_ok=True)
+        raise
+
+
+def json_dumps(payload: Any) -> str:
+    """
+    Stable JSON text with sorted keys.
+
+    Dataclasses become dicts, enums their values, NumPy arrays lists and NumPy scalars numbers, paths strings, and non-finite floats ``null``.
+    """
+    import numpy as np
+
+    def convert(value: Any) -> Any:
+        if dataclasses.is_dataclass(value) and not isinstance(value, type):
+            return {field.name: convert(getattr(value, field.name)) for field in dataclasses.fields(value)}
+        if isinstance(value, enum.Enum):
+            return convert(value.value)
+        if isinstance(value, Path):
+            return str(value)
+        if isinstance(value, np.ndarray):
+            return convert(value.tolist())
+        if isinstance(value, np.generic):
+            return convert(value.item())
+        if isinstance(value, float) and not np.isfinite(value):
+            return None
+        if isinstance(value, dict):
+            return {str(key): convert(item) for key, item in value.items()}
+        if isinstance(value, (tuple, list)):
+            return [convert(item) for item in value]
+        return value
+
+    return json.dumps(convert(payload), indent=2, sort_keys=True, allow_nan=False) + "\n"
+
+
+def write_json(path: str | os.PathLike, payload: Any) -> Path:
+    """Write ``json_dumps(payload)`` to ``path`` atomically, creating the parent folder, and return the path."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write_atomically(path, json_dumps(payload).encode("utf-8"))
+    return path
+
+
+# -------------------------------------------
+# The life of a run
+# -------------------------------------------
+
+
+def finished(folder: str | os.PathLike, result: str) -> bool:
+    """Whether ``folder`` holds a finished run: its result file ``result`` says ``run.status = "done"``."""
+    path = Path(folder) / result
+    return path.is_file() and json.loads(path.read_text()).get("run", {}).get("status") == "done"
+
+
+class Target(NamedTuple):
+    """Where a run goes, after the rule for a finished run in its folder: the folder, the finished run kept aside, the action in words, and whether to stop."""
+
+    folder  : Path
+    parent  : str
+    action  : str
+    stop    : bool
+
+
+def existing_run(folder: str | os.PathLike, result: str, if_exists: str, *, keep: bool = False) -> Target:
+    """
+    Apply the rule ``if_exists`` to a finished run in ``folder``, and say what happens to the files there.
+
+    ``stop`` keeps a finished run and stops. ``overwrite`` replaces it. ``new`` keeps it and moves to the first free folder
+    ``<folder>_2``, ``<folder>_3``, ... An unfinished run is replaced under every rule, unless ``keep`` is set.
+
+    Parameters
+    ----------
+    folder : str or os.PathLike
+        The folder that the options of the run give.
+    result : str
+        The result file that marks a finished run.
+    if_exists : str
+        One of ``IF_EXISTS``.
+    keep : bool
+        The files in the folder stay: a resumed run, or a folder that several results share.
+
+    Returns
+    -------
+    Target
+        The folder to write, the finished run kept aside (empty when none), the action in words, and ``stop``.
+    """
+    if if_exists not in IF_EXISTS:
+        raise ValueError(f"if_exists must be one of {IF_EXISTS}, got {if_exists!r}")
+    folder  = Path(folder)
+    done    = finished(folder, result)
+    parent  = ""
+    if done and if_exists == "new":
+        parent  = str(folder)
+        index   = 2
+        while finished(folder.with_name(f"{folder.name}_{index}"), result):
+            index += 1
+        folder  = folder.with_name(f"{folder.name}_{index}")
+        done    = False
+    stop    = done and if_exists == "stop"
+    if stop:
+        action  = "STOP, the folder holds a finished run"
+    elif done:
+        action  = "the finished run in the folder is REPLACED"
+    elif parent:
+        action  = f"new folder, the finished run stays in {parent}"
+    elif not folder.exists():
+        action  = "no finished run in the folder"
+    else:
+        action  = "no finished run, the files in the folder are kept" if keep else "no finished run, the unfinished run in the folder is REPLACED"
+    return Target(folder, parent, action, stop)
+
+
+@dataclasses.dataclass
+class Run:
+    """A started run: its folder and the metadata category ``run`` (``name``, ``step``, ``started``, ``status``, ...)."""
+
+    folder  : Path
+    meta    : dict
+
+    def closed(self, status: str = "done") -> dict:
+        """The category ``run`` with the end time and ``status`` (``done``, ``failed`` or ``stopped``)."""
+        return {**self.meta, "status": status, "finished": now_iso()}
+
+
+def write_config(path: Path, config: dict[str, Any], *, git: str = "") -> None:
+    """``config.json`` in the run folder ``path``: the arguments, enough to run the step again; entries are merged into an existing file."""
+    saved    = path / "config.json"
+    previous = json.loads(saved.read_text())["parameters"] if saved.exists() else {}
+    write_json(saved, {"parameters": {**previous, **json.loads(json_dumps(config))}, "run": {"python": platform.python_version(), "git": git}, "format": FORMAT})
+
+
+def _scalar_columns(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Numeric scalar columns of a row list, NaN where a row lacks the key or holds null; all columns have the length of ``rows``."""
+    import numpy as np
+
+    names = sorted({key for row in rows for key, value in row.items() if isinstance(value, (int, float, np.integer, np.floating)) and not isinstance(value, bool)})
+    return {name: np.asarray([np.nan if row.get(name) is None else float(row[name]) for row in rows], dtype=np.float64) for name in names}
+
+
+def save_history(path: Path, history: dict[str, list[dict[str, Any]]], *, run: dict[str, Any], results: dict[str, Any] | None = None) -> None:
+    r"""
+    Rewrite ``history.json`` and ``history.h5`` (``history/<stage>/<column>``) in the run folder ``path``, safe against interrupts.
+
+    Parameters
+    ----------
+    history : dict
+        One list of row dictionaries per stage, e.g. ``{"train": [...], "outer": [...]}``.
+    run : dict
+        Category ``run`` of the metadata.
+    results : dict, optional
+        Scalar summaries, category ``results``.
+    """
+    import h5py
+
+    meta = {"run": {**run, "updated": now_iso()}, "results": results or {}, "history": history, "format": FORMAT}
+    write_json(path / "history.json", meta)
+    tmp = path / "history.h5.tmp"
+    with h5py.File(tmp, "w") as handle:
+        for category in ("run", "results"):
+            handle.attrs[category] = str(meta[category])
+        for stage, rows in history.items():
+            group = handle.require_group(f"history/{stage}")
+            for column, values in _scalar_columns(rows).items():
+                group.create_dataset(column, data=values)
+    os.replace(tmp, path / "history.h5")
+
+
+def save_result(path: Path, name: str, arrays: dict[str, Any], **categories: dict[str, Any]) -> None:
+    r"""
+    Write ``<name>.h5`` and its metadata ``<name>.json`` into the run folder ``path``, safe against interrupts.
+
+    The JSON file is written last, so a finished ``run.status`` never points to a missing array file.
+
+    Parameters
+    ----------
+    arrays : dict
+        One dataset per key; a ``/`` in a key makes a group, e.g. ``participation_entropy/value``.
+    **categories : dict
+        Metadata categories, e.g. ``run``, ``parameters``, ``results``. They go to the JSON file, with ``format``, and as JSON
+        attributes into the HDF5 file, so each file is enough alone.
+    """
+    import h5py
+    import numpy as np
+
+    meta = {**categories, "format": FORMAT}
+    tmp  = path / f"{name}.h5.tmp"
+    with h5py.File(tmp, "w") as handle:
+        for key, values in arrays.items():
+            handle.create_dataset(key, data=np.asarray(values))
+        for category, content in meta.items():
+            handle.attrs[category] = json_dumps(content)
+    os.replace(tmp, path / f"{name}.h5")
+    write_json(path / f"{name}.json", meta)
+
+
+def read_arrays(path: str | os.PathLike, keys: list[str] | None = None) -> dict[str, Any]:
+    """The datasets of the HDF5 file ``path`` by their full key (``group/name``): all of them, or the ``keys`` asked for."""
+    import h5py
+    import numpy as np
+
+    with h5py.File(path, "r") as handle:
+        if keys is not None:
+            return {key: np.asarray(handle[key]) for key in keys}
+        arrays: dict[str, Any] = {}
+        handle.visititems(lambda key, item: arrays.update({key: np.asarray(item)}) if isinstance(item, h5py.Dataset) else None)
+        return arrays
+
+
+# -------------------------------------------
+# Figure data
+# -------------------------------------------
+
+
+def _figure_file(root: str | Path, name: str) -> Path:
+    return Path(root) / name / f"{name}.h5"
+
+
+def _fill(group, arrays: dict[str, Any], attrs: dict) -> None:
+    """Write ``arrays`` as datasets and ``attrs`` as attributes of the HDF5 ``group``; a list or a dictionary is stored as JSON text."""
+    import numpy as np
+
+    for key, values in arrays.items():
+        group.create_dataset(key, data=np.asarray(values))
+    for key, value in attrs.items():
+        group.attrs[key] = json_dumps(value) if isinstance(value, (list, tuple, dict)) else value
+
+
+def read_figure(root: str | Path, name: str) -> tuple[dict[str, Any], dict]:
+    """Arrays (keys like ``o1/energy_per_site``) and attributes of the figure data ``<root>/<name>/<name>.h5``."""
+    import h5py
+
+    path = _figure_file(root, name)
+    with h5py.File(path, "r") as handle:
+        attrs = {key: (json.loads(value) if isinstance(value, str) and value[:1] in ("[", "{") else value) for key, value in handle.attrs.items()}
+    return read_arrays(path), attrs
+
+
+def write_figure(run: str | Path, name: str, arrays: dict[str, Any], *, git: str = "", **attrs) -> Path:
+    r"""
+    Write the figure data ``<run>/figdata/<name>/<name>.h5`` atomically, with the attributes ``attrs``, ``date`` and ``git``.
+
+    The arrays sit in groups by series, ``o<k>/<column>``. A plot reads only this file, so the run data is never parsed again to change
+    how a figure looks.
+    """
+    import h5py
+
+    path = _figure_file(Path(run) / "figdata", name)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    with h5py.File(tmp, "w") as handle:
+        _fill(handle, arrays, {**attrs, "date": now_iso(), "git": git})
+    tmp.replace(path)
+    return path
+
+
+def write_groups(path: str | Path, groups: dict[str, tuple[dict[str, Any], dict]]) -> Path:
+    """Write the data file of a drawn figure atomically: one group per entry of ``groups``, each with the arrays and attributes of one figure data file as ``read_figure`` returns them."""
+    import h5py
+
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    with h5py.File(tmp, "w") as handle:
+        for name, (arrays, attrs) in groups.items():
+            _fill(handle.create_group(name), arrays, attrs)
+    tmp.replace(path)
+    return path
+
+
+# -------------------------------------------
+#! EOF
+# -------------------------------------------
