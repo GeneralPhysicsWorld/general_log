@@ -287,6 +287,30 @@ def existing_run(folder: str | os.PathLike, result: str, if_exists: str, *, keep
     return Target(folder, parent, action, stop)
 
 
+def clear_run(path: str | os.PathLike, folders: tuple[str, ...] = ()) -> None:
+    """
+    Remove what a run wrote into its folder ``path``: data, metadata, log and pickle files, the figure data, and the subfolders ``folders``.
+
+    Files with other suffixes and other subfolders stay.
+
+    Parameters
+    ----------
+    path : str or os.PathLike
+        The run folder.
+    folders : tuple of str
+        Names or ``fnmatch`` patterns of more subfolders that the run writes, e.g. ``("weights", "weights_c*")``.
+    """
+    import fnmatch
+    import shutil
+
+    patterns = ("figdata", *folders)
+    for stale in Path(path).glob("*"):
+        if stale.is_file() and stale.suffix in {".h5", ".json", ".npz", ".log", ".txt", ".pkl"}:
+            stale.unlink()
+        elif stale.is_dir() and any(fnmatch.fnmatch(stale.name, pattern) for pattern in patterns):
+            shutil.rmtree(stale)
+
+
 @dataclasses.dataclass
 class Run:
     """A started run: its folder and the metadata category ``run`` (``name``, ``step``, ``started``, ``status``, ...)."""
@@ -353,34 +377,45 @@ def save_result(path: Path, name: str, arrays: dict[str, Any], **categories: dic
     arrays : dict
         One dataset per key; a ``/`` in a key makes a group, e.g. ``participation_entropy/value``.
     **categories : dict
-        Metadata categories, e.g. ``run``, ``parameters``, ``results``. They go to the JSON file, with ``format``, and as JSON
-        attributes into the HDF5 file, so each file is enough alone.
+        Metadata categories, e.g. ``run``, ``parameters``, ``results``. They go to the JSON file, with ``format``, and as attributes
+        into the HDF5 file (``read_h5``), so each file is enough alone.
     """
     import h5py
-    import numpy as np
 
     meta = {**categories, "format": FORMAT}
     tmp  = path / f"{name}.h5.tmp"
     with h5py.File(tmp, "w") as handle:
-        for key, values in arrays.items():
-            handle.create_dataset(key, data=np.asarray(values))
-        for category, content in meta.items():
-            handle.attrs[category] = json_dumps(content)
+        _fill(handle, arrays, meta)
     os.replace(tmp, path / f"{name}.h5")
     write_json(path / f"{name}.json", meta)
 
 
-def read_arrays(path: str | os.PathLike, keys: list[str] | None = None) -> dict[str, Any]:
-    """The datasets of the HDF5 file ``path`` by their full key (``group/name``): all of them, or the ``keys`` asked for."""
+def read_h5(path: str | os.PathLike, keys: list[str] | None = None) -> tuple[dict[str, Any], dict[str, Any]]:
+    """
+    The datasets and the attributes of the HDF5 file ``path``, as ``save_result``, ``write_figure`` and ``write_groups`` write them.
+
+    Parameters
+    ----------
+    path : str or os.PathLike
+        The file.
+    keys : list of str, optional
+        Full keys (``group/name``) of the datasets to read; ``None`` reads all of them.
+
+    Returns
+    -------
+    (dict, dict)
+        ``key -> array``, and ``name -> value`` of the attributes of the root, with a list or a dictionary decoded from its JSON text.
+    """
     import h5py
     import numpy as np
 
     with h5py.File(path, "r") as handle:
+        attrs = {key: (json.loads(value) if isinstance(value, str) and value[:1] in ("[", "{") else value) for key, value in handle.attrs.items()}
         if keys is not None:
-            return {key: np.asarray(handle[key]) for key in keys}
+            return {key: np.asarray(handle[key]) for key in keys}, attrs
         arrays: dict[str, Any] = {}
         handle.visititems(lambda key, item: arrays.update({key: np.asarray(item)}) if isinstance(item, h5py.Dataset) else None)
-        return arrays
+        return arrays, attrs
 
 
 # -------------------------------------------
@@ -404,12 +439,7 @@ def _fill(group, arrays: dict[str, Any], attrs: dict) -> None:
 
 def read_figure(root: str | Path, name: str) -> tuple[dict[str, Any], dict]:
     """Arrays (keys like ``o1/energy_per_site``) and attributes of the figure data ``<root>/<name>/<name>.h5``."""
-    import h5py
-
-    path = _figure_file(root, name)
-    with h5py.File(path, "r") as handle:
-        attrs = {key: (json.loads(value) if isinstance(value, str) and value[:1] in ("[", "{") else value) for key, value in handle.attrs.items()}
-    return read_arrays(path), attrs
+    return read_h5(_figure_file(root, name))
 
 
 def write_figure(run: str | Path, name: str, arrays: dict[str, Any], *, git: str = "", **attrs) -> Path:
