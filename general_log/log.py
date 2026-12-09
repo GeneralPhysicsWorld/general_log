@@ -33,10 +33,11 @@ import sys
 import threading
 import time
 import traceback
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from contextlib import contextmanager
-from datetime import datetime
-from typing import Any, Final, Literal, TextIO, TypeVar
+import warnings
+from collections.abc    import Callable, Iterable, Iterator, Mapping, Sequence
+from contextlib         import contextmanager
+from datetime           import datetime
+from typing             import Any, Final, Literal, TextIO, TypeVar
 
 # ---------------------------------------------------------------------------
 # Public surface
@@ -983,6 +984,18 @@ class Logger:
             raise
         else:
             self.info(f"{name} | finished in {time.perf_counter() - started:.3f} s", lvl, verbose, color)
+
+    def capture_warnings(self, lvl: int = 1) -> None:
+        """
+        Send every Python warning to this logger, as a warning line at depth ``lvl``, in place of the plain text on ``stderr``.
+
+        The hook is process-wide (``warnings.showwarning``): the last logger that calls it receives the warnings, and with it the log
+        file of a run. The filters of ``warnings`` still decide which warnings appear; by default a warning from one place appears once.
+        """
+        def show(message, category, filename, lineno, file=None, line=None) -> None:
+            self.warning(f"{category.__name__}: {message}", lvl=lvl)
+
+        warnings.showwarning = show
 
     # ------------------------------------------------------------- lifecycle
 

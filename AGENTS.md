@@ -146,6 +146,7 @@ Every message accepts `lvl` (indentation), `color`, and, where listed in the sig
 | `log_timing_summary(logger, phases, total_duration=, ...)` | Phase table with a Total row and a mismatch warning. |
 | `print_arguments(parser, logger=None, ...)` | Argparse options as a table. |
 | `logger.configure(directory)` | Move file output at runtime. |
+| `logger.capture_warnings(lvl=1)` | Send every Python warning to this logger (process-wide `warnings.showwarning`). |
 | `logger.close()` | Flush and detach handlers. |
 | `with logger:` | Context manager that closes on exit. |
 | `default_log_dir(app)` | Per-user log directory for the platform. |
@@ -180,6 +181,7 @@ One folder per run: `<name>.h5` (arrays, and the metadata categories `run`, `par
 | `write_config(path, config, git=)` | `config.json`, merged into an existing file. |
 | `save_result(path, name, arrays, **categories)` | `<name>.h5` and `<name>.json`, safe against interrupts. |
 | `save_history(path, history, run=, results=)` | `history.json` and `history.h5`, one column per scalar. |
+| `with History(run, stages, period=60.0) as history:`, `history.update()` | The history of a run in progress: rewritten at most once per `period` seconds, and with the status `stopped` or `failed` when the block ends with an exception. |
 | `read_h5(path, keys=None)` | The datasets by their full key and the attributes (lists and dictionaries decoded from JSON) of a file of `save_result` or of figure data. |
 | `write_figure(run, name, arrays, git=, **attrs)`, `read_figure(root, name)`, `write_groups(path, groups)` | Figure data `figdata/<name>/<name>.h5`, and the data file of a drawn figure. |
 | `write_json(path, payload)`, `json_dumps(payload)`, `write_atomically(path, data)` | Stable JSON and atomic writes. |

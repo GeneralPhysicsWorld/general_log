@@ -371,6 +371,49 @@ def save_history(path: Path, history: dict[str, list[dict[str, Any]]], *, run: d
     os.replace(tmp, path / "history.h5")
 
 
+class History:
+    r"""
+    The history of a run in progress: written now and then while the run works, and with its status when the run ends early.
+
+    Inside ``with History(run, stages):`` the files ``history.json`` and ``history.h5`` (``save_history``) are rewritten by ``update`` at
+    most once per ``period`` seconds. When the block ends with an exception they are written once more, with the status ``stopped``
+    (``KeyboardInterrupt``) or ``failed``, and the exception goes on. A block that ends without one writes nothing: the run then saves
+    its last history with its results.
+
+    Parameters
+    ----------
+    run : Run
+        The run; its folder receives the files.
+    stages : callable
+        Returns the rows of every stage now, as ``save_history`` takes them. It is called at each write, so the rows can grow or be replaced.
+    period : float
+        Least time between two writes of ``update``, in seconds.
+    """
+
+    def __init__(self, run: Run, stages: Callable[[], dict[str, list[dict[str, Any]]]], *, period: float = 60.0) -> None:
+        import time
+
+        self.run        = run
+        self.stages     = stages
+        self.period     = period
+        self._clock     = time.perf_counter
+        self._written   = self._clock()
+
+    def update(self) -> None:
+        """Rewrite the history files when ``period`` seconds have passed since the last write."""
+        if self._clock() - self._written > self.period:
+            save_history(self.run.folder, self.stages(), run=self.run.meta)
+            self._written = self._clock()
+
+    def __enter__(self) -> History:
+        return self
+
+    def __exit__(self, exc_type: type[BaseException] | None, exc: BaseException | None, tb: object) -> None:
+        if exc_type is not None:
+            status = "stopped" if issubclass(exc_type, KeyboardInterrupt) else "failed"
+            save_history(self.run.folder, self.stages(), run=self.run.closed(status))
+
+
 def save_result(path: Path, name: str, arrays: dict[str, Any], **categories: dict[str, Any]) -> None:
     r"""
     Write ``<name>.h5`` and its metadata ``<name>.json`` into the run folder ``path``, safe against interrupts.

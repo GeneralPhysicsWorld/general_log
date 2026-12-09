@@ -80,6 +80,7 @@ logger = Logger(name="app", logfile="run", append_ts=True)  # ./log/run_17_09_20
 - The file starts with a header: time, user, machine and Python version. ANSI codes are stripped.
 - The directory is created `0700` and the file `0600`. If the file cannot be created, the logger warns and continues on the console only. `logger.handler_added` tells which case applies.
 - `configure(directory)` moves the file. `close()` flushes and detaches the handlers.
+- `capture_warnings(lvl=1)` sends every Python warning to the logger as a warning line, so it reaches the log file. The hook is process-wide: the last logger that calls it receives the warnings.
 
 For a long-lived application, `default_log_dir(app)` gives the per-user log directory (`%LOCALAPPDATA%\<app>\logs`, `~/Library/Logs/<app>`, or `$XDG_STATE_HOME/<app>/logs`). `max_bytes` makes sessions append to one file that rotates at that size, with three older copies. `console=False` gives a file-only logger, for example under curses.
 
