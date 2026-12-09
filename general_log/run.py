@@ -1,10 +1,11 @@
 r"""
-Run folders: one folder per run, JSON metadata beside HDF5 arrays, written so that an interrupt never leaves a half-written file.
+Run folders: one folder per run, HDF5 files with their metadata as attributes, written so that an interrupt never leaves a half-written file.
 
-A run folder holds ``<name>.json`` (metadata in categories such as ``run``, ``parameters``, ``results``, and ``format``) beside
-``<name>.h5`` (the arrays), ``history.{json,h5}`` (one row per step), ``config.json`` (the arguments), ``job.txt`` (the job that wrote
-it), and figure data ``figdata/<figure>/<figure>.h5`` (exactly what one figure draws). A run is finished when its result file says
-``run.status = "done"``. NumPy and h5py are imported when a function needs them, so the logging part of the package keeps no
+A run folder holds ``<name>.h5`` (the arrays, and the metadata in categories such as ``run``, ``parameters``, ``results`` and ``format`` as
+attributes) with its copy ``<name>.json`` of the metadata, ``history.{h5,json}`` (one row per step), ``config.json`` (the arguments),
+``job.txt`` (the job that wrote it), and figure data ``figdata/<figure>/<figure>.h5`` (exactly what one figure draws). Code reads the
+``.h5`` files; the ``.json`` copies are for people and agents to check a run quickly. A run is finished when the attribute ``run`` of its
+result file says ``status = "done"``. NumPy and h5py are imported when a function needs them, so the logging part of the package keeps no
 dependency.
 
 -----------------------------------------------
@@ -17,6 +18,7 @@ from __future__ import annotations
 
 import dataclasses
 import enum
+import functools
 import json
 import os
 import platform
@@ -45,9 +47,12 @@ def now_iso() -> str:
     return datetime.now().astimezone().isoformat(timespec="seconds")
 
 
+@functools.cache
 def git_revision(path: str | os.PathLike) -> str:
     """
     ``branch@commit`` of the git repository that holds ``path``, plus `` +dirty`` when tracked files differ from ``HEAD``.
+
+    The answer is cached per ``path`` for the life of the process: a run records the code it started with, and git runs once.
 
     Parameters
     ----------
@@ -224,9 +229,9 @@ def write_json(path: str | os.PathLike, payload: Any) -> Path:
 
 
 def finished(folder: str | os.PathLike, result: str) -> bool:
-    """Whether ``folder`` holds a finished run: its result file ``result`` says ``run.status = "done"``."""
+    """Whether ``folder`` holds a finished run: the attribute ``run`` of its HDF5 result file ``result`` says ``status = "done"``. No dataset is read."""
     path = Path(folder) / result
-    return path.is_file() and json.loads(path.read_text()).get("run", {}).get("status") == "done"
+    return path.is_file() and read_h5(path, [])[1].get("run", {}).get("status") == "done"
 
 
 class Target(NamedTuple):
@@ -250,7 +255,7 @@ def existing_run(folder: str | os.PathLike, result: str, if_exists: str, *, keep
     folder : str or os.PathLike
         The folder that the options of the run give.
     result : str
-        The result file that marks a finished run.
+        The HDF5 result file that marks a finished run.
     if_exists : str
         One of ``IF_EXISTS``.
     keep : bool
@@ -370,7 +375,8 @@ def save_result(path: Path, name: str, arrays: dict[str, Any], **categories: dic
     r"""
     Write ``<name>.h5`` and its metadata ``<name>.json`` into the run folder ``path``, safe against interrupts.
 
-    The JSON file is written last, so a finished ``run.status`` never points to a missing array file.
+    The HDF5 file is written under a temporary name and renamed at the end, so a finished ``run.status`` in it always comes with its
+    arrays. The JSON copy follows it.
 
     Parameters
     ----------

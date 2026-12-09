@@ -161,14 +161,20 @@ Every message accepts `lvl` (indentation), `color`, and, where listed in the sig
 | `Colors(name)` | Callable ANSI color wrapper. |
 | `StripAnsiFormatter` | Logging formatter that removes ANSI codes. |
 
+### JAX setup (`general_log.runtime`)
+
+| Function | Use |
+| --- | --- |
+| `configure_jax(x64=, platform=, cache_dir=, preallocate=, memory_fraction=, matmul_precision=, debug_nans=, host_devices=)` | Precision (JAX and NetKet), the only backend, the persistent compilation cache, GPU memory, float32 matmul precision, NaN checks and fake CPU devices. Call it before NetKet is imported and before the first array exists. |
+
 ### Run folders (`general_log.run`)
 
-One folder per run: `<name>.json` (metadata categories `run`, `parameters`, `results`, `format`) beside `<name>.h5` (arrays). NumPy and h5py are imported only by the functions that write or read arrays.
+One folder per run: `<name>.h5` (arrays, and the metadata categories `run`, `parameters`, `results`, `format` as attributes) with its copy `<name>.json` of the metadata. Code reads the `.h5`; the `.json` is for people and agents to check a run quickly. NumPy and h5py are imported only by the functions that write or read HDF5.
 
 | Function or attribute | Use |
 | --- | --- |
 | `existing_run(folder, result, if_exists, keep=False)` | Rule `stop`, `overwrite` or `new` (`IF_EXISTS`) for a finished run in the folder; returns the folder, the kept run, the action and `stop`. |
-| `finished(folder, result)` | Whether the result file says `run.status = "done"`. |
+| `finished(folder, result)` | Whether the attribute `run` of the HDF5 result file says `status = "done"`. |
 | `clear_run(path, folders=())` | Remove the data, metadata, log and pickle files, `figdata/` and the subfolders named or matched by `folders`. |
 | `Run(folder, meta)`, `run.closed(status)` | A started run and its category `run` with the end time. |
 | `write_config(path, config, git=)` | `config.json`, merged into an existing file. |

@@ -86,6 +86,79 @@ def peak_memory_gb() -> float | None:
     return rss / divisor
 
 
+def configure_jax(
+    *,
+    x64                 : bool              = True,
+    platform            : str               = "auto",
+    cache_dir           : str | os.PathLike | None = None,
+    preallocate         : bool | None       = None,
+    memory_fraction     : float | None      = None,
+    matmul_precision    : str | None        = None,
+    debug_nans          : bool              = False,
+    host_devices        : int | None        = None,
+) -> None:
+    r"""
+    Set the precision, the backend, the compilation cache and the device memory of JAX (and of NetKet) for one process.
+
+    Call it before anything imports NetKet and before the first JAX array exists. NetKet reads ``NETKET_ENABLE_X64`` when it is
+    imported, and XLA reads the memory variables and ``XLA_FLAGS`` when the backend starts; a later call changes neither, without an
+    error. ``jax_platforms`` set here keeps every array on the requested platform, even when a GPU is present.
+
+    Parameters
+    ----------
+    x64 : bool
+        64-bit floats (``jax_enable_x64`` and ``NETKET_ENABLE_X64``); ``False`` gives float32.
+    platform : {"auto", "cpu", "gpu", "cuda", "rocm", "tpu"}
+        The only backend; ``"auto"`` lets JAX choose, ``"gpu"`` means CUDA.
+    cache_dir : str or os.PathLike, optional
+        Folder of the persistent compilation cache, so a second process skips compiling the same functions. ``None`` keeps the JAX
+        default; the cache is switched on either way.
+    preallocate : bool, optional
+        ``False`` stops XLA from reserving most of the GPU memory at start (``XLA_PYTHON_CLIENT_PREALLOCATE``), for a GPU that several
+        processes share. ``None`` keeps the XLA default, which preallocates.
+    memory_fraction : float, optional
+        Fraction of the GPU memory in ``(0, 1]`` that XLA reserves (``XLA_PYTHON_CLIENT_MEM_FRACTION``); ``None`` keeps the default 0.75.
+    matmul_precision : {"default", "high", "highest"}, optional
+        Precision of float32 matrix products (``jax_default_matmul_precision``). On recent NVIDIA GPUs ``"default"`` uses TF32, about 10
+        mantissa bits; ``"highest"`` gives full float32. ``None`` keeps the JAX default.
+    debug_nans : bool
+        Raise at the first operation that makes a NaN (``jax_debug_nans``). It slows every step and is for debugging only.
+    host_devices : int, optional
+        Number of CPU devices that XLA shows (``--xla_force_host_platform_device_count``), to test sharded code on one machine.
+    """
+    platforms = {"auto": None, "cpu": "cpu", "gpu": "cuda", "cuda": "cuda", "rocm": "rocm", "tpu": "tpu"}
+    if platform not in platforms:
+        raise ValueError(f"platform must be one of {sorted(platforms)}, got {platform!r}")
+    if memory_fraction is not None and not 0.0 < memory_fraction <= 1.0:
+        raise ValueError(f"memory_fraction must lie in (0, 1], got {memory_fraction}")
+    if matmul_precision not in (None, "default", "high", "highest"):
+        raise ValueError(f"matmul_precision must be default, high or highest, got {matmul_precision!r}")
+    if host_devices is not None and host_devices < 1:
+        raise ValueError(f"host_devices must be positive, got {host_devices}")
+
+    flag = "1" if x64 else "0"
+    os.environ["JAX_ENABLE_X64"]    = flag
+    os.environ["NETKET_ENABLE_X64"] = flag
+    if preallocate is not None:
+        os.environ["XLA_PYTHON_CLIENT_PREALLOCATE"] = "true" if preallocate else "false"
+    if memory_fraction is not None:
+        os.environ["XLA_PYTHON_CLIENT_MEM_FRACTION"] = f"{memory_fraction:g}"
+    if host_devices is not None:
+        os.environ["XLA_FLAGS"] = f"{os.environ.get('XLA_FLAGS', '')} --xla_force_host_platform_device_count={host_devices}".strip()
+
+    import jax
+
+    jax.config.update("jax_enable_x64", x64)
+    jax.config.update("jax_enable_compilation_cache", True)
+    if cache_dir is not None:
+        jax.config.update("jax_compilation_cache_dir", str(cache_dir))
+    if platforms[platform] is not None:
+        jax.config.update("jax_platforms", platforms[platform])
+    if matmul_precision is not None:
+        jax.config.update("jax_default_matmul_precision", matmul_precision)
+    jax.config.update("jax_debug_nans", debug_nans)
+
+
 def _parse_slurm_time(time_str: str) -> int:
     r"""Parse Slurm duration strings (``DD-HH:MM:SS``, ``DD-HH:MM``, ``HH:MM:SS``, ``MM:SS``) to seconds."""
     text = time_str.strip()
