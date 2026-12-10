@@ -162,6 +162,18 @@ Every message accepts `lvl` (indentation), `color`, and, where listed in the sig
 | `Colors(name)` | Callable ANSI color wrapper. |
 | `StripAnsiFormatter` | Logging formatter that removes ANSI codes. |
 
+### C++ (`cpp/include/general_log/log.hpp`)
+
+| Name | Use |
+| --- | --- |
+| `general_log::get_global_logger()` | One process-wide logger on `std::cout`; first call constructs it. |
+| `general_log::Logger(stream, level)` | Logger on another stream. |
+| `logger.debug`, `info`, `warning`, `error`, `log(level, msg, lvl)` | One line at that level, with the indentation `lvl`. |
+| `logger.set_level(level)`, `logger.level()` | Change and inspect the level. |
+| `Level`, `parse_level(text)`, `level_from_env()`, `timestamp()`, `print_tab(lvl)` | Levels with the numbers of `logging`, the reading of `PYLOGLEVEL`, the time stamp and the indentation of the Python logger. |
+
+The line format, the level names, `PYLOGLEVEL` and `print_tab` must stay equal to the Python side. `cpp/tests/log.cpp` checks them.
+
 ### JAX setup (`general_log.runtime`)
 
 | Function | Use |

@@ -118,6 +118,23 @@ log_timing_summary(logger, timer, total_duration=elapsed)
 
 Section 3 of `AGENTS.md` lists every public function, `Logger` method and environment variable by task.
 
+## C++
+
+The header-only C++20 file `cpp/include/general_log/log.hpp` writes the same lines, `dd_mm_yyyy_HH-MM-SS [INFO] message`, so the output of C++ and Python programs reads alike. Add `cpp/include` to the include path.
+
+```cpp
+#include <general_log/log.hpp>
+
+auto& logger = general_log::get_global_logger();    // one logger per process, on std::cout
+logger.info("Hello, world!");                       // 17_09_2026_17-19-34 [INFO] Hello, world!
+logger.warning("not converged", 1);                 // 17_09_2026_17-19-34 [WARNING] 	->not converged
+```
+
+- The levels are `Debug`, `Info`, `Warning` and `Error`, with the numbers of the Python `logging` module. `PYLOGLEVEL` sets the default level, and `set_level` changes it.
+- `general_log::Logger logger(stream, level)` writes to another stream. A mutex keeps the lines of concurrent threads whole.
+- The C++ logger has no colors, files, tables or progress bars.
+- `cpp/tests/log.cpp` checks the line format, the level filter and the level names.
+
 ## Development
 
 ```bash
