@@ -9,7 +9,7 @@ pip install -e .
 git submodule add https://github.com/your-org/general_log vendor/general_log   # or vendored
 ```
 
-Extras: `general-log[progress]` (tqdm), `general-log[notebook]` (tqdm and ipywidgets), `general-log[color]` (colorama on Windows).
+Extras: `general-log[progress]` (tqdm), `general-log[notebook]` (tqdm and ipywidgets), `general-log[color]` (colorama on Windows), `general-log[run]` (NumPy and h5py, for the run folders of `general_log.run`).
 
 ## Quick start
 
@@ -138,7 +138,7 @@ logger.warning("not converged", 1);                 // 17_09_2026_17-19-34 [WARN
 ## Development
 
 ```bash
-pip install -e ".[dev]"
+pip install -e ".[dev,run]"
 pytest
 mypy general_log
 ```

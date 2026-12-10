@@ -34,6 +34,8 @@ dependencies = []
 color = ["colorama>=0.4; platform_system == 'Windows'"]
 progress = ["tqdm>=4.66"]
 notebook = ["tqdm>=4.66", "ipywidgets>=8"]
+# Run folders (general_log.run) write and read HDF5 files.
+run = ["numpy>=1.24", "h5py>=3.9"]
 dev = [
     "pytest>=7",
     "mypy>=1.8",
