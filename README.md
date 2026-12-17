@@ -9,7 +9,7 @@ The two languages install on separate paths. Take one or both.
 Python goes to the site-packages of the active environment.
 
 ```bash
-pip install "general-log[progress,run] @ git+https://github.com/makskliczkowski/general_log"
+pip install "general-log[progress,run] @ git+https://github.com/GeneralPhysicsWorld/general_log"
 ```
 
 | Extra | Adds |
