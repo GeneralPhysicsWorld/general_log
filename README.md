@@ -26,7 +26,7 @@ A simulation writes from a notebook, a terminal and a batch job, often in two la
 ## Install
 
 ```bash
-pip install "general-log @ git+https://github.com/GeneralPhysicsWorld/general_log.git@v2.1.0"
+pip install "general-log @ git+https://github.com/GeneralPhysicsWorld/general_log.git@v2.1.1"
 ```
 
 The output above comes from these lines:

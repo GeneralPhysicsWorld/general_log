@@ -18,7 +18,7 @@ Example
 
 from __future__ import annotations
 
-__version__ = "2.1.0"
+__version__ = "2.1.1"
 __author__ = "Maksymilian Kliczkowski"
 __email__ = "maksymilian.kliczkowski@pwr.edu.pl"
 __license__ = "MIT"

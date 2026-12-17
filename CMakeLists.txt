@@ -11,7 +11,7 @@
 # ----------------------------------------------------------------------------------------------------------------------
 
 cmake_minimum_required(VERSION 3.23)
-project(general_log VERSION 2.1.0 LANGUAGES CXX)
+project(general_log VERSION 2.1.1 LANGUAGES CXX)
 
 include(GNUInstallDirs)
 

@@ -20,13 +20,13 @@ Python 3.10 or newer.
 ### pip
 
 ```bash
-pip install "general-log @ git+https://github.com/GeneralPhysicsWorld/general_log.git@v2.1.0"
+pip install "general-log @ git+https://github.com/GeneralPhysicsWorld/general_log.git@v2.1.1"
 ```
 
 With extras:
 
 ```bash
-pip install "general-log[progress,run] @ git+https://github.com/GeneralPhysicsWorld/general_log.git@v2.1.0"
+pip install "general-log[progress,run] @ git+https://github.com/GeneralPhysicsWorld/general_log.git@v2.1.1"
 ```
 
 | Extra | Adds |
@@ -43,7 +43,7 @@ In `pyproject.toml`:
 ```toml
 [project]
 dependencies = [
-    "general-log @ git+https://github.com/GeneralPhysicsWorld/general_log.git@v2.1.0",
+    "general-log @ git+https://github.com/GeneralPhysicsWorld/general_log.git@v2.1.1",
 ]
 ```
 
@@ -60,7 +60,7 @@ dependencies:
   - python=3.12
   - pip
   - pip:
-      - "general-log @ git+https://github.com/GeneralPhysicsWorld/general_log.git@v2.1.0"
+      - "general-log @ git+https://github.com/GeneralPhysicsWorld/general_log.git@v2.1.1"
 ```
 
 ```bash
@@ -85,7 +85,7 @@ CMake downloads the header at configure time. No install is needed.
 include(FetchContent)
 FetchContent_Declare(general_log
     GIT_REPOSITORY https://github.com/GeneralPhysicsWorld/general_log.git
-    GIT_TAG        v2.1.0)
+    GIT_TAG        v2.1.1)
 FetchContent_MakeAvailable(general_log)
 
 target_link_libraries(app PRIVATE general_log::general_log)
@@ -96,7 +96,7 @@ Configure on a computer with internet access. The compute nodes of a cluster oft
 ### Once per computer
 
 ```bash
-git clone --depth 1 --branch v2.1.0 https://github.com/GeneralPhysicsWorld/general_log.git
+git clone --depth 1 --branch v2.1.1 https://github.com/GeneralPhysicsWorld/general_log.git
 cmake -S general_log -B general_log/build
 cmake --build general_log/build
 cmake --install general_log/build --prefix ~/.local
