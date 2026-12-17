@@ -1,17 +1,40 @@
-# General Log
+# general_log
 
-Console and file logging for Python on top of the standard `logging` module: levels, colors, indentation, column layout, tables, timing and progress bars. Python 3.10+, no required dependencies. Use it as a pip package or as a git submodule.
+**Logging for Python and C++20 programs with one output format.** Levels, colors, indentation, aligned columns, tables, timing and progress bars. The Python package runs on 3.10+ and needs no dependency. The C++ part is one header.
+
+The two languages install on separate paths. Take one or both.
 
 ## Install
 
+Python goes to the site-packages of the active environment.
+
 ```bash
-pip install -e .
-git submodule add https://github.com/your-org/general_log vendor/general_log   # or vendored
+pip install "general-log[progress,run] @ git+https://github.com/makskliczkowski/general_log"
 ```
 
-Extras: `general-log[progress]` (tqdm), `general-log[notebook]` (tqdm and ipywidgets), `general-log[color]` (colorama on Windows), `general-log[run]` (NumPy and h5py, for the run folders of `general_log.run`).
+| Extra | Adds |
+| --- | --- |
+| `progress` | tqdm progress bars. |
+| `notebook` | tqdm and ipywidgets, for Jupyter progress bars. |
+| `color` | colorama on Windows. |
+| `run` | NumPy and h5py, for the run folders of `general_log.run`. |
 
-## Quick start
+C++ goes to the include path of a prefix. The install also writes a CMake package.
+
+```bash
+cmake -S . -B build/cpp
+cmake --build build/cpp
+cmake --install build/cpp --prefix ~/.local
+```
+
+```cmake
+find_package(general_log REQUIRED)
+target_link_libraries(app PRIVATE general_log::general_log)
+```
+
+As a subproject (`add_subdirectory` or FetchContent) link the same target `general_log::general_log` and skip the install. The pip package and the header share no path, so both installs can live side by side.
+
+## Messages
 
 `get_global_logger()` returns one logger per process. `Logger(name="app")` creates a standalone one.
 
@@ -19,27 +42,19 @@ Extras: `general-log[progress]` (tqdm), `general-log[notebook]` (tqdm and ipywid
 from general_log import get_global_logger
 
 logger = get_global_logger()
-logger.info("Hello, world!")        # 17_09_2026_17-19-34 [INFO] Hello, world!
+logger.info("Hello, world!")                        # 17_09_2026_17-19-34 [INFO] Hello, world!
+logger.say("Loading data", "Preprocessing")         # two lines, end=False joins them
+logger.info("Inner detail", lvl=1)                  # [INFO] 	->Inner detail
+logger.title("Training", desired_size=50, fill="=") # [INFO] =====Training=====
 ```
 
-- `use_ts_in_cmd=False` drops the console timestamp.
-- `bare=True` on `info`, `debug`, `warning`, `error` or `say` writes only the message, for lines that other tools parse.
-
-## Levels
-
-The default level is INFO. Set it with `get_global_logger(lvl="debug")`, `logger.set_level("debug")` or `PYLOGLEVEL=warning`. `logger.level` gives the level as an int, and `logger.verbose` is true when DEBUG is recorded.
-
-## Messages
+The default level is INFO. Set it with `get_global_logger(lvl="debug")`, `logger.set_level("debug")` or `PYLOGLEVEL=warning`. `logger.level` gives the level as an int. `bare=True` on `info`, `debug`, `warning`, `error` or `say` writes only the message, for lines that other tools parse.
 
 ```python
-logger.say("Loading data", "Preprocessing")             # two lines; end=False joins them
-logger.title("Training", desired_size=50, fill="=")     # [INFO] =====Training=====
-logger.info("Inner detail", lvl=1)                      # [INFO] 	->Inner detail
-
-@logger.timing                                          # debug lines before and after the call
+@logger.timing                                  # debug lines before and after the call
 def train(): ...
 
-with logger.timed("train"):                             # started / finished in X s / failed after X s
+with logger.timed("train"):                     # started / finished in X s / failed after X s
     ...
 ```
 
@@ -50,15 +65,12 @@ Pass a list as the message and `column_width` (one int, or one per column), `ali
 ```python
 logger.info(["arm", "energy", "variance"], column_width=(20, 14, 12))
 logger.info(["rbm/iite", "-1.234567", "2.30e-06"], column_width=(20, 14, 12), align=("left", "right", "right"), lvl=1)
-```
-
-`logger.table(rows, header=None, align="left", separator=" ", lvl=0, color=None)` sizes the columns to the widest entry and puts a dashed rule under the header. `logger.block(lines, lvl=0, log="info")` logs several lines as one record.
-
-```python
 logger.table([["rbm/ite", "ns_8192"], ["rbm/iite/pow_1", "ns_8192"]], header=["arm", "sampling"])
 ```
 
-In a Jupyter kernel the logger writes plain stream text by default. Jupyter joins it into one output that scrolls and collapses, but draws it in a proportional font, so padded columns do not line up. `html=True` (or `logger.set_html(True)`) shows each record as one monospace HTML block instead. Terminals and log files are not affected.
+`logger.table(rows, header=None, ...)` sizes the columns to the widest entry and puts a dashed rule under the header. `logger.block(lines, lvl=0, log="info")` logs several lines as one record.
+
+In a Jupyter kernel the logger writes plain stream text by default. Jupyter joins it into one output that scrolls and collapses, and draws it in a proportional font, so padded columns do not line up. `html=True` (or `logger.set_html(True)`) shows each record as one monospace HTML block instead. Terminals and log files are not affected.
 
 ## Progress bars
 
@@ -102,10 +114,10 @@ printDictionary({"lr": 1e-3, "epochs": 10})              # "lr: 1e-3, epochs: 10
 timer = Timer()
 with timer("train"):                                     # repeated phases add up
     ...
-log_timing_summary(logger, timer, total_duration=elapsed)
+log_timing_summary(logger, timer, total_duration=elapsed)  # phase table with a Total row
 ```
 
-`print_arguments` logs the options of an `argparse` parser as a table. `log_timing_summary` adds a Total row and warns when `total_duration` differs from the sum of the phases.
+`print_arguments` logs the options of an `argparse` parser as a table. `log_timing_summary` warns when `total_duration` differs from the sum of the phases.
 
 ## Environment variables
 
@@ -120,7 +132,7 @@ Section 3 of `AGENTS.md` lists every public function, `Logger` method and enviro
 
 ## C++
 
-The header-only C++20 file `cpp/include/general_log/log.hpp` writes the same lines, `dd_mm_yyyy_HH-MM-SS [INFO] message`, so the output of C++ and Python programs reads alike. Add `cpp/include` to the include path.
+`cpp/include/general_log/log.hpp` is header-only and writes the same lines as the Python side, `dd_mm_yyyy_HH-MM-SS [INFO] message`, so the output of the two languages reads alike.
 
 ```cpp
 #include <general_log/log.hpp>
@@ -132,15 +144,15 @@ logger.warning("not converged", 1);                 // 17_09_2026_17-19-34 [WARN
 
 - The levels are `Debug`, `Info`, `Warning` and `Error`, with the numbers of the Python `logging` module. `PYLOGLEVEL` sets the default level, and `set_level` changes it.
 - `general_log::Logger logger(stream, level)` writes to another stream. A mutex keeps the lines of concurrent threads whole.
-- The C++ logger has no colors, files, tables or progress bars.
-- `cpp/tests/log.cpp` checks the line format, the level filter and the level names.
+- The C++ side has no colors, files, tables or progress bars. `cpp/tests/log.cpp` checks the line format, the level filter and the level names.
 
 ## Development
 
 ```bash
 pip install -e ".[dev,run]"
 pytest
-mypy general_log
+mypy python/general_log
+cmake -S . -B build/cpp && cmake --build build/cpp && ctest --test-dir build/cpp
 ```
 
 ## License
