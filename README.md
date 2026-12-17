@@ -1,38 +1,44 @@
-# general_log
+<div align="center">
 
-**Logging for Python and C++20 programs with one output format.** Levels, colors, indentation, aligned columns, tables, timing and progress bars. The Python package runs on 3.10+ and needs no dependency. The C++ part is one header.
+# General Log
 
-The two languages install on separate paths. Take one or both.
+**One log format for Python and C++ programs.**
+
+[![CI](https://github.com/GeneralPhysicsWorld/general_log/actions/workflows/ci.yml/badge.svg)](https://github.com/GeneralPhysicsWorld/general_log/actions/workflows/ci.yml)
+[![Version](https://img.shields.io/github/v/tag/GeneralPhysicsWorld/general_log?label=version)](https://github.com/GeneralPhysicsWorld/general_log/tags)
+![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776AB)
+![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+[Installation](INSTALLATION.md) | [Messages](#messages) | [Tables](#columns-and-tables) | [Progress bars](#progress-bars) | [Files](#file-output) | [C++](#c)
+
+</div>
+
+A simulation writes from a notebook, a terminal and a batch job, often in two languages. General Log gives all of them the same lines, so one log reads like the next.
+
+```text
+17_09_2026_17-19-34 [INFO] Loading data
+17_09_2026_17-19-35 [WARNING] 	->not converged
+```
+
+- **No dependencies.** The Python package uses the standard library only. The C++ part is one header.
+- **Readable output.** Levels, colors, indentation, aligned columns and tables.
+- **Long runs.** Timing of phases, progress bars that do not break the log, and log files with a header.
+- **Safe defaults.** Colors appear on a terminal only, and log files hold plain text.
 
 ## Install
 
-Python goes to the site-packages of the active environment.
-
 ```bash
-pip install "general-log[progress,run] @ git+https://github.com/GeneralPhysicsWorld/general_log"
+pip install "general-log @ git+https://github.com/GeneralPhysicsWorld/general_log.git@v2.1.0"
 ```
 
-| Extra | Adds |
-| --- | --- |
-| `progress` | tqdm progress bars. |
-| `notebook` | tqdm and ipywidgets, for Jupyter progress bars. |
-| `color` | colorama on Windows. |
-| `run` | NumPy and h5py, for the run folders of `general_log.run`. |
+```python
+from general_log import get_global_logger
 
-C++ goes to the include path of a prefix. The install also writes a CMake package.
-
-```bash
-cmake -S . -B build/cpp
-cmake --build build/cpp
-cmake --install build/cpp --prefix ~/.local
+get_global_logger().info("Hello, world!")
 ```
 
-```cmake
-find_package(general_log REQUIRED)
-target_link_libraries(app PRIVATE general_log::general_log)
-```
-
-As a subproject (`add_subdirectory` or FetchContent) link the same target `general_log::general_log` and skip the install. The pip package and the header share no path, so both installs can live side by side.
+[INSTALLATION.md](INSTALLATION.md) has the extras, conda, project dependencies, C++ and the move away from a submodule.
 
 ## Messages
 
