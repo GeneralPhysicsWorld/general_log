@@ -12,14 +12,11 @@
 
 [Installation](INSTALLATION.md) | [Messages](#messages) | [Tables](#columns-and-tables) | [Progress bars](#progress-bars) | [Files](#file-output) | [C++](#c)
 
+<img src="docs/images/terminal.png" alt="Terminal output with colored levels, indented lines and an aligned table" width="720">
+
 </div>
 
 A simulation writes from a notebook, a terminal and a batch job, often in two languages. General Log gives all of them the same lines, so one log reads like the next.
-
-```text
-17_09_2026_17-19-34 [INFO] Loading data
-17_09_2026_17-19-35 [WARNING] 	->not converged
-```
 
 - **No dependencies.** The Python package uses the standard library only. The C++ part is one header.
 - **Readable output.** Levels, colors, indentation, aligned columns and tables.
@@ -32,10 +29,22 @@ A simulation writes from a notebook, a terminal and a batch job, often in two la
 pip install "general-log @ git+https://github.com/GeneralPhysicsWorld/general_log.git@v2.1.0"
 ```
 
-```python
-from general_log import get_global_logger
+The output above comes from these lines:
 
-get_global_logger().info("Hello, world!")
+```python
+from general_log import Logger
+
+logger = Logger(name="demo", lvl="debug")
+logger.title("Ground state search", desired_size=64, fill="=")
+logger.info("Loading the basis")
+logger.info("sector k = 0, dimension 184756", lvl=1)
+logger.debug("cache hit", lvl=1)
+logger.table([["L = 12", "-5.3873909", "1.2e-12", "0.4 s"],
+              ["L = 16", "-7.1422964", "3.1e-11", "6.8 s"],
+              ["L = 20", "-8.9043872", "4.7e-07", "131 s"]], header=["size", "energy", "residual", "time"])
+logger.warning("L = 20 has not converged", lvl=1)
+logger.say("Saved to results/spectrum.h5", color="blue")
+logger.error("L = 24 does not fit into memory")
 ```
 
 [INSTALLATION.md](INSTALLATION.md) has the extras, conda, project dependencies, C++ and the move away from a submodule.
@@ -108,7 +117,7 @@ logger = Logger(name="app", logfile=f"{default_log_dir('app')}/app.log", max_byt
 
 ## Colors
 
-Each level has a color, and `color="cyan"` colors one message. Colors are on for a TTY only. `NO_COLOR` turns them off. `PYLOGCOLORS=1` or `0` overrides both.
+Each level has a color, and `color="blue"` colors one message (`black`, `red`, `green`, `yellow`, `blue`). Colors are on for a TTY only. `NO_COLOR` turns them off. `PYLOGCOLORS=1` or `0` overrides both.
 
 ## Helpers
 
